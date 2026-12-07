@@ -4,57 +4,58 @@ variable "region" {
   default     = "us-east-1"
 }
 
-variable "environments" {
-  description = ""
-  type        = list(string)
-  default     = ["dev", "staging", "prod"]
-}
-
-variable "account_emails" {
+variable "workload_accounts" {
   description = <<-EOT
-    Root user email per account name: one entry for "observability" and one
-    for each <domain>-<workload>-<environment> account.
+    Workload accounts as domain -> workload -> environment -> root user email.
+
+    One AWS account is created per environment entry, named
+    {domain}-{workload}-{environment} and placed in the OU 'workloads/{environment}'.
 
     Every address must be unique across AWS and able to receive mail.
-  EOT
-  type        = map(string)
-
-  validation {
-    condition = alltrue([
-      for email in values(var.account_emails) :
-      can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", email))
-    ])
-    error_message = "Every value in account_emails must be an email address."
-  }
-
-  validation {
-    condition     = length(distinct(values(var.account_emails))) == length(var.account_emails)
-    error_message = "Two accounts share an email address; AWS requires a unique one per account."
-  }
-}
-
-variable "domains" {
-  description = <<-EOT
-    Map of Business Domains and their specific Workloads.
-
-    A distinct AWS Account will be created for every combination of:
-    Domain × Workload × Environment (dev, staging, prod).
-
-    These accounts are automatically placed into the corresponding Environment OU
-    (e.g., 'workloads/dev', 'workloads/prod').
-
-    Naming Convention: {domain}-{workload}-{environment}
 
     Example:
     {
-      "coffeeshop": {
-        "workloads": ["order", "barista"]
+      coffeeshop = {
+        order   = { dev = "order-dev@example.com" }
+        barista = { dev = "barista-dev@example.com" }
       }
     }
   EOT
-  type = map(object({
-    workloads = list(string)
-  }))
+  type        = map(map(map(string)))
+
+  validation {
+    condition = alltrue(flatten([
+      for workloads in values(var.workload_accounts) : [
+        for environments in values(workloads) : [
+          for environment in keys(environments) :
+          contains(["dev", "staging", "prod"], environment)
+        ]
+      ]
+    ]))
+    error_message = "Environments must be one of: dev, staging, prod."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for workloads in values(var.workload_accounts) : [
+        for environments in values(workloads) : [
+          for email in values(environments) :
+          can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", email))
+        ]
+      ]
+    ]))
+    error_message = "Every environment value in workload_accounts must be an email address."
+  }
+}
+
+variable "observability_email" {
+  description = "Root user email of the observability account. Must be unique across AWS and able to receive mail."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.observability_email))
+    error_message = "observability_email must be an email address."
+  }
 }
 
 variable "archive_ou_id" {

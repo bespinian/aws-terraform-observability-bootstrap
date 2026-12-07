@@ -158,7 +158,7 @@ So the first apply runs with local state, and the state moves into the bucket af
     ```bash
     cd 01-org-bootstrap
     cp terraform.tfvars.example terraform.tfvars
-    # update terraform.tfvars
+    # update terraform.tfvars: every account needs its own root email
     terraform init
     terraform plan
     terraform apply
@@ -181,6 +181,8 @@ So the first apply runs with local state, and the state moves into the bucket af
     Terraform merges `backend_override.tf` into the configuration. The file is gitignored, so your account ID stays out of the repository.
 
 3. Terraform asks `Do you want to copy existing state to the new backend?` Type `yes`.
+
+4. Confirm with `terraform plan`: it reports `No changes`. The local `terraform.tfstate` and `terraform.tfstate.backup` are no longer used and can be deleted.
 
 > Result: Our state is now securely stored in S3 with locking enabled.
 
@@ -367,7 +369,22 @@ After invoking the Lambda functions, logs will be available in the observability
 ### Add Staging Organization Unit and AWS Accounts
 Update `01-org-bootstrap/terraform.tfvars` 
 
-`environments = ["dev"]` -> `environments = ["dev", "staging"]`
+Add a `staging` line with its root email to each workload in `workload_accounts`:
+
+```hcl
+workload_accounts = {
+  coffeeshop = {
+    order = {
+      dev     = "aws-coffeeshop-order-dev@example.com"
+      staging = "aws-coffeeshop-order-staging@example.com"
+    }
+    barista = {
+      dev     = "aws-coffeeshop-barista-dev@example.com"
+      staging = "aws-coffeeshop-barista-staging@example.com"
+    }
+  }
+}
+```
 
 > Use management/root administrator account credentials
 ```bash

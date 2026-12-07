@@ -3,55 +3,41 @@
 region = "us-east-1"
 
 # ======================================================================================================================
-# Email Configuration for AWS Accounts
+# Workload Accounts
 # ======================================================================================================================
-# Root user email per account: one entry for "observability" and one for every
-# <domain>-<workload>-<environment> account created from the settings below.
-# Each address must be unique across AWS and able to receive mail.
-
-account_emails = {
-  "observability"          = "aws-observability@example.com"
-  "coffeeshop-order-dev"   = "aws-coffeeshop-order-dev@example.com"
-  "coffeeshop-barista-dev" = "aws-coffeeshop-barista-dev@example.com"
-}
-
-# ======================================================================================================================
-# Domains and Workloads
-# ======================================================================================================================
-# Define your business domains and their workloads.
-# For each workload, an AWS account is automatically created for every environment defined below.
+# domain -> workload -> environment -> root user email
 #
-# Example:
-# If you add a workload "payment" to the "coffeeshop" domain and have environments = ["dev", "staging", "prod"],
-# Terraform will create:
-#   - coffeeshop-payment-dev
-#   - coffeeshop-payment-staging
-#   - coffeeshop-payment-prod
-#
-# You can add additional domains (e.g., retail, logistics, banking) and their workloads as needed.
-
-domains = {
-  "coffeeshop" = {
-    workloads = ["order", "barista"]
-  }
-  # Uncomment to add more domains:
-  # "retail" = {
-  #   workloads = ["inventory", "checkout", "analytics"]
-  # }
-}
-
-
-# ======================================================================================================================
-# Environments
-# ======================================================================================================================
-# List of environments for which an account will be created.
-# With ["dev"], only dev accounts will be provisioned:
+# One AWS account is created per environment line, named <domain>-<workload>-<environment>
+# and placed in the OU workloads/<environment>. The settings below create:
 #   - coffeeshop-order-dev
 #   - coffeeshop-barista-dev
 #
-# If you add more (e.g., ["dev", "staging", "prod"]), Terraform will create accounts for each.
+# Each address must be unique across AWS and able to receive mail.
+# Environments: dev, staging, prod.
 
-environments = ["dev"]
+workload_accounts = {
+  coffeeshop = {
+    order = {
+      dev = "aws-coffeeshop-order-dev@example.com"
+      # staging = "aws-coffeeshop-order-staging@example.com"
+    }
+    barista = {
+      dev = "aws-coffeeshop-barista-dev@example.com"
+      # staging = "aws-coffeeshop-barista-staging@example.com"
+    }
+  }
+  # Add more domains as needed:
+  # retail = {
+  #   checkout = { dev = "aws-retail-checkout-dev@example.com" }
+  # }
+}
+
+# ======================================================================================================================
+# Observability Account
+# ======================================================================================================================
+# Root user email of the shared observability account.
+
+observability_email = "aws-observability@example.com"
 
 # ======================================================================================================================
 # Archive OU – Optional Safe Teardown Mode
@@ -70,9 +56,3 @@ environments = ["dev"]
 
 archive_ou_id     = ""        # e.g., "ou-abcd-archive123" (leave empty if not using archive mode)
 archive_accounts  = false     # Set to true BEFORE running destroy to move accounts into Archive OU
-
-# ======================================================================================================================
-# Additional Accounts
-# ======================================================================================================================
-# The module will also create:
-#   - observability (shared services account for monitoring)

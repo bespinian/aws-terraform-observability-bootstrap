@@ -3,18 +3,26 @@
 # ======================================================================================================================
 
 locals {
-  # Flatten domains × workloads × environments into a single map
+  # Flatten domain -> workload -> environment -> email into a single map
   # Key format: "coffeeshop-order-dev", "coffeeshop-barista-prod", etc.
-  workload_accounts = merge([
-    for domain_name, domain in var.domains : {
-      for domain_workload_env in setproduct([domain_name], domain.workloads, var.environments) :
-      "${domain_workload_env[0]}-${domain_workload_env[1]}-${domain_workload_env[2]}" => {
-        domain      = domain_workload_env[0]
-        workload    = domain_workload_env[1]
-        environment = domain_workload_env[2]
+  workload_accounts = merge(flatten([
+    for domain, workloads in var.workload_accounts : [
+      for workload, environments in workloads : {
+        for environment, email in environments :
+        "${domain}-${workload}-${environment}" => {
+          domain      = domain
+          workload    = workload
+          environment = environment
+          email       = email
+        }
       }
-    }
-  ]...)
+    ]
+  ])...)
+
+  # Environments that at least one workload is deployed to; each gets an OU
+  environments = toset([for account in values(local.workload_accounts) : account.environment])
+
+  account_emails = concat([for account in values(local.workload_accounts) : account.email], [var.observability_email])
 
   workload_account_parent_ids = {
     for k, v in local.workload_accounts :
@@ -82,7 +90,7 @@ resource "aws_organizations_organizational_unit" "shared_services" {
 # ======================================================================================================================
 
 resource "aws_organizations_organizational_unit" "envs" {
-  for_each = toset(var.environments)
+  for_each = local.environments
 
   name      = each.key
   parent_id = aws_organizations_organizational_unit.workloads.id
@@ -148,17 +156,10 @@ resource "aws_organizations_account" "workload_accounts" {
   for_each = local.workload_accounts
 
   name      = each.key
-  email     = lookup(var.account_emails, each.key, "")
+  email     = each.value.email
   parent_id = local.workload_account_parent_ids[each.key]
 
   close_on_deletion = true
-
-  lifecycle {
-    precondition {
-      condition     = contains(keys(var.account_emails), each.key)
-      error_message = "account_emails has no entry for \"${each.key}\"."
-    }
-  }
 
   tags = {
     domain       = each.value.domain
@@ -171,15 +172,15 @@ resource "aws_organizations_account" "workload_accounts" {
 
 resource "aws_organizations_account" "observability" {
   name      = "observability"
-  email     = lookup(var.account_emails, "observability", "")
+  email     = var.observability_email
   parent_id = local.observability_parent_id
 
   close_on_deletion = true
 
   lifecycle {
     precondition {
-      condition     = contains(keys(var.account_emails), "observability")
-      error_message = "account_emails has no entry for \"observability\"."
+      condition     = length(distinct(local.account_emails)) == length(local.account_emails)
+      error_message = "Two accounts share an email address; AWS requires a unique one per account."
     }
   }
 
