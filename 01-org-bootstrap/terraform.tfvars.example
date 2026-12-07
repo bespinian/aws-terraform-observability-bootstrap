@@ -5,15 +5,15 @@ region = "us-east-1"
 # ======================================================================================================================
 # Email Configuration for AWS Accounts
 # ======================================================================================================================
-# Root users for AWS accounts will use the following email pattern:
-#   <organization_email_prefix>+<account-name>@<organization_email_domain>
-#
-# Example:
-#   mycompany+coffeeshop-order-dev@example.com
-#   mycompany+coffeeshop-barista-dev@example.com
+# Root user email per account: one entry for "observability" and one for every
+# <domain>-<workload>-<environment> account created from the settings below.
+# Each address must be unique across AWS and able to receive mail.
 
-organization_email_prefix = "mycompany"
-organization_email_domain = "example.com"
+account_emails = {
+  "observability"          = "aws-observability@example.com"
+  "coffeeshop-order-dev"   = "aws-coffeeshop-order-dev@example.com"
+  "coffeeshop-barista-dev" = "aws-coffeeshop-barista-dev@example.com"
+}
 
 # ======================================================================================================================
 # Domains and Workloads

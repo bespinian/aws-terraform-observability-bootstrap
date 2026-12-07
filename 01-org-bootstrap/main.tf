@@ -148,10 +148,17 @@ resource "aws_organizations_account" "workload_accounts" {
   for_each = local.workload_accounts
 
   name      = each.key
-  email     = "${var.organization_email_prefix}+${each.key}@${var.organization_email_domain}"
+  email     = lookup(var.account_emails, each.key, "")
   parent_id = local.workload_account_parent_ids[each.key]
 
   close_on_deletion = true
+
+  lifecycle {
+    precondition {
+      condition     = contains(keys(var.account_emails), each.key)
+      error_message = "account_emails has no entry for \"${each.key}\"."
+    }
+  }
 
   tags = {
     domain       = each.value.domain
@@ -164,10 +171,17 @@ resource "aws_organizations_account" "workload_accounts" {
 
 resource "aws_organizations_account" "observability" {
   name      = "observability"
-  email     = "${var.organization_email_prefix}+observability2@${var.organization_email_domain}"
+  email     = lookup(var.account_emails, "observability", "")
   parent_id = local.observability_parent_id
 
   close_on_deletion = true
+
+  lifecycle {
+    precondition {
+      condition     = contains(keys(var.account_emails), "observability")
+      error_message = "account_emails has no entry for \"observability\"."
+    }
+  }
 
   tags = {
     domain       = "observability"

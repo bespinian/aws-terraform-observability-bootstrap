@@ -10,14 +10,27 @@ variable "environments" {
   default     = ["dev", "staging", "prod"]
 }
 
-variable "organization_email_prefix" {
-  description = "Email prefix for AWS accounts (e.g., 'coffeeshop' for coffeeshop+dev@example.com)"
-  type        = string
-}
+variable "account_emails" {
+  description = <<-EOT
+    Root user email per account name: one entry for "observability" and one
+    for each <domain>-<workload>-<environment> account.
 
-variable "organization_email_domain" {
-  description = "Email domain for AWS accounts (e.g., 'example.com')"
-  type        = string
+    Every address must be unique across AWS and able to receive mail.
+  EOT
+  type        = map(string)
+
+  validation {
+    condition = alltrue([
+      for email in values(var.account_emails) :
+      can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", email))
+    ])
+    error_message = "Every value in account_emails must be an email address."
+  }
+
+  validation {
+    condition     = length(distinct(values(var.account_emails))) == length(var.account_emails)
+    error_message = "Two accounts share an email address; AWS requires a unique one per account."
+  }
 }
 
 variable "domains" {

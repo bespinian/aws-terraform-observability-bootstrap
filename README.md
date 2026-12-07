@@ -128,47 +128,33 @@ aws organizations create-organizational-unit \
     --name archive
 ```
 
-#### 3. Enable Service Control Policies (SCPs)
-Since our Terraform code uses a data source to read the Organization (rather than importing and managing the resource directly), Terraform cannot enable Policy features for us.
-We must enable them manually to attach our security guardrails.
+#### 4. Enable Service Control Policies (SCPs)
+Terraform reads the Organization through a data source, so it cannot enable policy types itself.
 
-First, find your Organization's Root ID (it starts with r-):
+Organizations created in the console after July 10, 2026 already have SCPs enabled. Check first:
 
 ```bash
 aws organizations list-roots
-# Output example: "Id": "r-1234"
+# Root ID:  "Id": "r-1234"
+# Enabled:  "PolicyTypes": [{"Type": "SERVICE_CONTROL_POLICY", "Status": "ENABLED"}]
 ```
 
-Next, use that ID to enable Service Control Policies:
+If `PolicyTypes` is empty (organization created with the CLI, or before that date), enable them:
 
 ```bash
 aws organizations enable-policy-type \
-    --root-id ORG_ROOT_ID \
+    --root-id <root_id> \
     --policy-type SERVICE_CONTROL_POLICY
 ```
 
+> `PolicyTypeAlreadyEnabledException` means SCPs were already enabled; ignore it.
+
 ### Terraform: chicken/egg problem
 
-Before we can manage our AWS Organization with Terraform, we face a classic "Chicken and Egg" problem:
-- We need an S3 bucket to store our Terraform state securely, but we want to create that S3 bucket using Terraform.
+Terraform should keep its state in an S3 bucket, but that bucket is itself created by Terraform.
+So the first apply runs with local state, and the state moves into the bucket afterwards.
 
-1. Initially leave the `backend "s3"` block commented out.
-
-    This tells Terraform to store the state locally on our machine for the first run.
-    
-    ```hcl
-    backend "s3" {
-      bucket       = "org-state-REPLACE_ME_WITH_ACCOUNT_ID"
-      key          = "01-org-bootstrap/terraform.tfstate"
-      region       = "us-east-1"
-      encrypt      = true
-    
-      # Native Locking (No DynamoDB required)
-      use_lockfile = true
-    }
-    ```
-
-2. Run the initial deployment:
+1. Run the initial deployment. No backend is configured, so the state is stored locally.
     ```bash
     cd 01-org-bootstrap
     cp terraform.tfvars.example terraform.tfvars
@@ -185,12 +171,16 @@ Before we can manage our AWS Organization with Terraform, we face a classic "Chi
     - **Service Control Policy (SCP)**: Restricts StackSet execution roles to the workloads OU only
     - **S3 bucket**: For storing the terraform state
 
-3. Copy the output `tf_state_bucket_name` (e.g., org-state-123456789012). into `versions.tf` -> `backend.s3.bucket` block, uncomment it, and run:
+2. Add the S3 backend. Every root ships a `backend_override.tf.example`:
     ```bash
-    terraform init
+    cp backend_override.tf.example backend_override.tf
+    # set 'bucket' to the tf_state_bucket_name output, e.g. org-state-123456789012
+    terraform init -migrate-state
     ```
 
-4. Terraform detects the change and asks: `"Do you want to copy existing state to the new backend?"` We type `yes`.
+    Terraform merges `backend_override.tf` into the configuration. The file is gitignored, so your account ID stays out of the repository.
+
+3. Terraform asks `Do you want to copy existing state to the new backend?` Type `yes`.
 
 > Result: Our state is now securely stored in S3 with locking enabled.
 
@@ -459,7 +449,7 @@ aws lambda invoke \
     cd 03-workloads/coffeeshop-order/dev/
     
     # migrate terraform state to local
-    # comment out or remove backend "s3"
+    rm backend_override.tf
     terraform init -migrate-state
 
     # run
@@ -475,7 +465,7 @@ aws lambda invoke \
     cd 02-observability
     
     # migrate terraform state to local
-    # comment out or remove backend "s3"
+    rm backend_override.tf
     terraform init -migrate-state
     
     # run
@@ -495,7 +485,7 @@ aws lambda invoke \
     terraform apply -var archive_accounts=true
     
     # migrate terraform state to local
-    # comment out or remove backend "s3"
+    rm backend_override.tf
     terraform init -migrate-state
   
     # run
