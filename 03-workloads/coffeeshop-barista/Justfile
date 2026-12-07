@@ -1,0 +1,142 @@
+set shell := ["bash", "-uc"]
+set dotenv-load
+
+# Terraform if installed, otherwise OpenTofu
+tf := `command -v terraform >/dev/null 2>&1 && echo terraform || echo tofu`
+
+@_:
+    just --list
+
+# Format and fix lint issues
+[group('qa')]
+fmt:
+    @echo "Fixing lint issues with Ruff..."
+    @uvx ruff check --fix .
+
+    @echo "Formatting code with Ruff formatter..."
+    @uvx ruff format .
+
+_cov *args:
+    uv run -m coverage {{ args }}
+
+# Run tests with coverage report
+[group('qa')]
+@cov:
+    just _cov erase
+    just _cov run -m pytest tests
+    just _cov combine
+    just _cov report
+    just _cov html
+
+# Run all checks (lint + test)
+[group('qa')]
+check-all: lint test
+
+# Run tests
+[group('qa')]
+test *args:
+    uv run -m pytest {{ args }}
+
+# Run full code quality checks: Ruff lint, Ruff format, Mypy
+[group('qa')]
+lint:
+    @echo "Running ruff check..."
+    @uvx ruff check .
+
+    @echo "Running ruff format check..."
+    @uvx ruff format --check .
+
+    @echo "Running mypy..."
+    @uv run mypy .
+
+# Run Lambda function locally
+[group('run')]
+run-local:
+    @uv run coffeeshop-barista
+
+# Install dependencies with uv
+[group('lifecycle')]
+install:
+    @uv sync
+
+# Update dependencies to latest versions
+[group('lifecycle')]
+update:
+    @uv sync --upgrade
+
+# Remove all build artifacts and caches
+[group('lifecycle')]
+clean:
+    @rm -rf \
+        .venv \
+        .pytest_cache \
+        .mypy_cache \
+        .ruff_cache \
+        .coverage \
+        htmlcov \
+        build \
+        dist \
+        __pypackages__ \
+        lambda-deployment.zip
+    @find . -type d -name "__pycache__" -exec rm -rf {} +
+
+# Clean and reinstall everything from scratch
+[group('lifecycle')]
+fresh: clean install
+
+# Build lambda-deployment.zip with Lambda-compatible wheels
+[group('deploy')]
+build:
+    @bash build-uv-locked.sh
+
+# Initialize Terraform for an environment
+[group('deploy')]
+tf-init environment="dev":
+    @cd terraform/{{ environment }} && {{ tf }} init -input=false
+
+# Static checks: format, validate, tflint, trivy
+[group('deploy')]
+tf-check environment="dev": (tf-init environment)
+    {{ tf }} fmt -check -recursive terraform
+    cd terraform/{{ environment }} && {{ tf }} validate
+    tflint --chdir terraform --recursive
+    trivy config --severity HIGH,CRITICAL --exit-code 1 --skip-dirs '**/.terraform' terraform
+
+# Run the static checks, then write the plan to terraform/<environment>/tfplan
+[group('deploy')]
+plan environment="dev": (tf-check environment)
+    cd terraform/{{ environment }} && {{ tf }} plan -input=false -out tfplan
+
+# Build, check, plan, then apply that plan
+[group('deploy')]
+deploy environment="dev": build (plan environment)
+    cd terraform/{{ environment }} && {{ tf }} apply tfplan
+
+# Destroy all Terraform resources of an environment
+[group('deploy')]
+tf-destroy environment="dev":
+    @cd terraform/{{ environment }} && {{ tf }} destroy
+
+# Get Lambda function info
+[group('deploy')]
+info-lambda environment="dev":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    FUNCTION_NAME="coffeeshop-barista-{{ environment }}"
+    aws lambda get-function --function-name "$FUNCTION_NAME" | jq '{
+        FunctionName: .Configuration.FunctionName,
+        Runtime: .Configuration.Runtime,
+        Handler: .Configuration.Handler,
+        MemorySize: .Configuration.MemorySize,
+        Timeout: .Configuration.Timeout,
+        LastModified: .Configuration.LastModified,
+        State: .Configuration.State
+    }'
+
+# Tail Lambda CloudWatch logs
+[group('deploy')]
+logs-lambda environment="dev":
+    @FUNCTION_NAME="coffeeshop-barista-{{ environment }}" && \
+    LOG_GROUP="/aws/lambda/$FUNCTION_NAME" && \
+    echo "Tailing logs for: $LOG_GROUP" && \
+    aws logs tail "$LOG_GROUP" --follow --format short
