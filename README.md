@@ -18,6 +18,16 @@ Unified "Single Pane of Glass" experience that allows us to view logs, metrics, 
 
 It comes with no additional infrastructure cost and zero manual setup for new accounts.
 
+CloudWatch offers [three ways to monitor across accounts](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Cross-Account-Methods.html):
+
+| Option | How it works | Scope |
+|---|---|---|
+| **Cross-account observability (OAM)** | Shares metrics, logs and traces in place | One Region |
+| Cross-account cross-Region console | Switches into source accounts through an IAM role | Metrics and traces, any Region |
+| Centralization rules | Copy logs and metrics to a central account; storage is charged per copy | Any Region |
+
+This post uses OAM: nothing is stored twice, traces are included, and AWS recommends it within a Region.
+
 ## Blog Post Series
 
 This repository accompanies a series of blog posts on AWS observability. Each post builds on the previous one.
@@ -95,14 +105,7 @@ https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_org_creat
 #### 2. Enable CloudFormation StackSets Access
 > Use management/root administrator account credentials
 
-Allow the Delegated Administrator (Observability account) to deploy StackSets to member accounts automatically.
-
-```bash
-aws organizations enable-aws-service-access \
-    --service-principal member.org.stacksets.cloudformation.amazonaws.com
-```
-
-Activate CloudFormation trusted access with Organizations.
+Activate trusted access between StackSets and Organizations, so the Delegated Administrator (Observability account) can deploy StackSets to member accounts.
 
 ```bash
 aws cloudformation activate-organizations-access
@@ -482,7 +485,9 @@ aws lambda invoke \
 - Close AWS Accounts and Delete Organization Units:
     > Use management/root administrator account credentials
     
-    > < 100 accounts – You can close up to 10 member accounts
+    > Quota: 250 account closures per 30 days (organizations under 1,250 accounts), three in progress at a time.
+    >
+    > A closed account counts against the account quota (default 10) until it is permanently closed, about 90 days later.
     ```bash
     cd 01-org-bootstrap
   
