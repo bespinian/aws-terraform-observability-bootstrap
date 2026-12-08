@@ -43,7 +43,7 @@ We will follow the journey of a fictional "Coffee Shop" application with multipl
 
 Our Goal: To centralize logs, traces, and metrics into a dedicated Observability Account automatically.
 
-![aws-architecture.jpg](docs/aws-architecture.jpg)
+![AWS Architecture](docs/aws-architecture.png)
 
 The application consists of two core microservices:
 - **Order Workload**: Handles customer orders
