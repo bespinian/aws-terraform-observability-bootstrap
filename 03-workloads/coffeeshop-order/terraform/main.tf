@@ -19,7 +19,7 @@ locals {
 
   # ADOT Lambda layer for OpenTelemetry (Python, x86_64)
   # https://aws-otel.github.io/docs/getting-started/lambda/lambda-python
-  adot_layer_arn = "arn:aws:lambda:${data.aws_region.current.region}:901920570463:layer:aws-otel-python-amd64-ver-1-29-0:1"
+  adot_layer_arn = "arn:aws:lambda:${data.aws_region.current.region}:615299751070:layer:AWSOpenTelemetryDistroPython:33"
 }
 
 # ======================================================================================================================
@@ -138,23 +138,32 @@ module "lambda" {
     ENV             = var.environment
     ORDER_QUEUE_URL = aws_sqs_queue.orders.url
 
-    # ADOT configuration
-    OPENTELEMETRY_COLLECTOR_CONFIG_FILE = "/var/task/coffeeshop_order/adot/collector-config.yaml"
-    AWS_LAMBDA_EXEC_WRAPPER             = "/opt/otel-instrument"
+    AWS_LAMBDA_EXEC_WRAPPER = "/opt/otel-instrument"
 
-    # OTEL configuration
-    OTEL_RESOURCE_ATTRIBUTES    = "aws.log.group.names=/aws/lambda/${local.function_name}"
-    OTEL_PYTHON_LOG_CORRELATION = true
-    # Write the W3C traceparent/baggage headers and the X-Ray header onto
-    # outgoing SQS messages, so coffeeshop-barista can continue this trace.
-    OTEL_PROPAGATORS = "tracecontext,baggage,xray"
+    # Trace every invocation
+    OTEL_TRACES_SAMPLER = "always_on"
+
+    # Custom metrics: OTLP to the CloudWatch metrics endpoint, and EMF to the
+    # function's log group (classic CloudWatch metrics in this namespace)
+    OTEL_METRICS_EXPORTER               = "otlp,awsemf"
+    OTEL_EXPORTER_OTLP_METRICS_ENDPOINT = "https://monitoring.${data.aws_region.current.region}.amazonaws.com/v1/metrics"
+    OTEL_EXPORTER_OTLP_LOGS_HEADERS     = "x-aws-metric-namespace=${local.function_name}"
+
+    # Application logs as JSON records that carry traceId and spanId
+    OTEL_LOGS_EXPORTER                               = "console"
+    OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED = "true"
   }
 
   tracing_mode = var.enable_xray_tracing ? "Active" : null
 
   cloudwatch_logs_retention_in_days = 14
+  logging_log_format                = "JSON"
+  logging_application_log_level     = "INFO"
 
   attach_tracing_policy = var.enable_xray_tracing
+
+  attach_policy = true
+  policy        = "arn:aws:iam::aws:policy/CloudWatchLambdaApplicationSignalsExecutionRolePolicy"
 
   attach_policy_statements = true
   policy_statements = {
