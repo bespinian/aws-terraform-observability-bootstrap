@@ -102,9 +102,6 @@ Before running this Terraform configuration, you must create an AWS Organization
 Follow the AWS documentation to create an organization:
 https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_org_create.html
 
-> The account quota defaults to 10, but a new organization can start lower (ours started at 5).
-> This guide needs 4 accounts for dev and 2 more for staging. Check yours under Service Quotas > AWS Organizations.
-
 #### 2. Enable CloudFormation StackSets Access
 > Use management/root administrator account credentials
 
@@ -339,9 +336,6 @@ it is time to deploy the actual "Coffee Shop" Microservices.
     terraform apply
     ```
 
-> Right after the first apply, `terraform plan` shows one in-place change on the Lambda function (`source_code_hash`).
-> Run `terraform apply` once more and the plan is empty.
-
 #### Migrate Terraform state to S3
 See [Terraform: chicken/egg problem](#terraform-chickenegg-problem)
 
@@ -421,9 +415,6 @@ AWS Organization (r-coffee)
 ```
 
 ### Workload Staging Deployment
-
-> A new account has no IAM Identity Center assignment yet. Assign your user to it, or assume its
-> `OrganizationAccountAccessRole` from the management account.
 
 - coffeeshop-order-staging
     > Use coffeeshop-order-staging administrator account credentials
@@ -505,7 +496,7 @@ aws lambda invoke \
     
     > Quota: 250 account closures per 30 days (organizations under 1,250 accounts), three in progress at a time.
     >
-    > A closed account counts against the account quota (default 10, lower on some new organizations) until it is permanently closed, about 90 days later.
+    > A closed account counts against the account quota (default 10) until it is permanently closed, about 90 days later.
     ```bash
     cd 01-org-bootstrap
   
