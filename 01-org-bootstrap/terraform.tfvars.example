@@ -47,9 +47,9 @@ observability_email = "aws-observability@example.com"
 #   2. Put its OU ID here (example: ou-abcd-xyz12345).
 #
 # When `archive_accounts = true`:
-#   - Terraform MOVE all managed accounts into the Archive OU.
-#   - Terraform WILL NOT attempt to close accounts.
-#   - Destroy becomes safe because workload and observability OUs are empty.
+#   - Terraform moves all managed accounts into the Archive OU, so the workload and
+#     shared-services OUs are empty and can be deleted.
+#   - `terraform destroy` then closes the accounts.
 #
 # When `archive_accounts = false` (default):
 #   - Accounts are placed normally inside workloads/<env> OUs.

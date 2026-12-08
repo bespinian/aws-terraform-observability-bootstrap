@@ -138,7 +138,7 @@ data "aws_iam_policy_document" "protect_non_workloads" {
 
 resource "aws_organizations_policy" "protect_non_workloads" {
   name        = "BlockObservabilityAndStackSetsOutsideWorkloads"
-  description = "Restricts StackSet execution and OAM Linking to the Workloads OU only"
+  description = "Denies CloudFormation actions by StackSets execution roles outside the Workloads OU"
   type        = "SERVICE_CONTROL_POLICY"
 
   content = data.aws_iam_policy_document.protect_non_workloads.json

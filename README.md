@@ -22,11 +22,11 @@ CloudWatch offers [three ways to monitor across accounts](https://docs.aws.amazo
 
 | Option | How it works | Scope |
 |---|---|---|
-| **Cross-account observability (OAM)** | Shares metrics, logs and traces in place | One Region |
+| **Cross-account observability (OAM)** | Shares metrics and logs in place; copies traces (first copy free) | One Region |
 | Cross-account cross-Region console | Switches into source accounts through an IAM role | Metrics and traces, any Region |
 | Centralization rules | Copy logs and metrics to a central account; storage is charged per copy | Any Region |
 
-This post uses OAM: nothing is stored twice, traces are included, and AWS recommends it within a Region.
+This post uses OAM: logs and metrics are not stored twice, traces are included, and AWS recommends it within a Region.
 
 ## Blog Post Series
 
@@ -51,7 +51,8 @@ In this post, we will build a fully automated solution using:
 - AWS Organizations for Organization structure.
 - CloudWatch Observability Access Manager (OAM) for the cross-account data link.
 - CloudFormation StackSets (Managed via Terraform) to automatically deploy the link to every new account.
-- Sample Lambda workload that generates structured logs. This will allow us to verify the end-to-end flow and query data in the central account immediately after a new account is created.
+- Sample Lambda workload that writes a log line. This will allow us to verify the end-to-end flow and query data in the central account immediately after a new account is created.
+  The link already shares traces; the workloads start producing them in part 2 (OpenTelemetry).
 
 > We will implement this using **Delegated Administration**, ensuring we don't need to use the Management account for daily operations.
 
@@ -209,7 +210,7 @@ This reduces risk and operational overhead by following the principle of the lea
 
 In this architecture, the `Observability` account is the delegated administrator for CloudFormation StackSets.
 
-It can manage StackSet deployments into `workload` accounts, while having no ability to deploy into other `shared-services` or `security` accounts.
+It can manage StackSet deployments into `workload` accounts, while having no ability to deploy into accounts outside the workloads OU.
 
 This ensures controlled, auditable automation without exposing high-risk privileges in the management account.
 
@@ -225,10 +226,12 @@ resource "aws_organizations_delegated_administrator" "stacksets" {
 Delegated administration empowers the Observability account to manage CloudFormation StackSets across the organization,
 but we must ensure this power is limited to the correct OU.
 
-A Service Control Policy (SCP) acts as an organizational guardrail that prevents StackSet execution roles from being used in sensitive `shared-services` or `security` accounts.
+A Service Control Policy (SCP) acts as an organizational guardrail that prevents StackSet execution roles from being used in accounts outside the workloads OU, such as `shared-services`.
 
 This SCP denies any CloudFormation actions performed by the service-managed StackSets execution role unless the target account is inside the Workloads OU.
-This ensures that delegated automation cannot accidentally modify shared services, identity, or security infrastructure.
+This ensures that delegated automation cannot accidentally modify shared services.
+
+> SCPs do not apply to the management account.
 
 ```hcl
   # Block Service-Managed StackSets (the automation role) from running outside the Workloads OU.
@@ -420,6 +423,17 @@ AWS Organization (r-coffee)
     └── observability (Delegated Admin) <-- The Central Monitoring Hub
 ```
 
+### Verify the new accounts were linked automatically
+
+Nothing was applied in `02-observability`. A few minutes after the accounts are created, the StackSet has deployed the link to each of them.
+
+> Use observability administrator account credentials
+```bash
+cd 02-observability
+terraform output verification_commands
+```
+- `list_attached_links` command should now also return `coffeeshop-order-staging` and `coffeeshop-barista-staging`
+
 ### Workload Staging Deployment
 
 - coffeeshop-order-staging
@@ -503,6 +517,8 @@ aws lambda invoke \
     > Quota: 250 account closures per 30 days (organizations under 1,250 accounts), three in progress at a time.
     >
     > A closed account counts against the account quota (default 10) until it is permanently closed, about 90 days later.
+    >
+    > The root email of a closed account cannot be reused for a new account.
     ```bash
     cd 01-org-bootstrap
   
@@ -513,7 +529,8 @@ aws lambda invoke \
     rm backend_override.tf
     terraform init -migrate-state
   
-    # run
+    # review what will be closed and deleted, then run
+    terraform plan -destroy
     terraform destroy
     ```
 
@@ -523,5 +540,5 @@ aws lambda invoke \
 - **Delegated administration** lets you manage observability without root credentials
 - **Service-managed StackSets** eliminate IAM role boilerplate
 - **SCPs** provide guardrails to prevent misconfiguration
-- **OAM** centralizes logs and metrics with minimal performance overhead
+- **OAM** shares logs and metrics in place and copies traces to the monitoring account; the first trace copy is free
 - **Infrastructure as Code** makes this pattern repeatable and testable
