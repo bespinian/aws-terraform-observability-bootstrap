@@ -30,7 +30,7 @@ Apply in order, each with a different account's credentials.
 
 | Directory          | Contents                                                        | Credentials             | Part |
 |--------------------|-----------------------------------------------------------------|-------------------------|------|
-| `01-org-bootstrap` | OUs, accounts, delegated administration, SCPs                   | management/root account | 1    |
+| `01-org-bootstrap` | OUs, accounts, delegated administration, SCPs                   | management account      | 1    |
 | `02-observability` | OAM sink, StackSet linking every workload account               | observability account   | 1    |
 | `03-workloads`     | `coffeeshop-order`, `coffeeshop-barista` (Lambda + SQS)         | each workload account   | 1, 2 |
 | `docs`             | One guide per blog post, images                                 |                         |      |

@@ -1,6 +1,6 @@
 # No Account Left Behind: Automating Cross-Account Observability in AWS
 
-When you're running a multi-account AWS architecture, the question isn't if you need centralized observability 
+When you're running a multi-account AWS architecture, the question isn't if you need centralized observability, 
 it's how you'll achieve it without drowning in manual configuration.
 
 ## Challenge
@@ -14,7 +14,7 @@ Adopting a multi-account strategy (like the AWS Landing Zone pattern) offers gre
 
 ![central-monitoring](central-monitoring.png)
 
-Unified "Single Pane of Glass" experience that allows us to view logs, metrics, and traces across the entire organization from one place.
+The result is a unified "Single Pane of Glass" experience that allows us to view logs, metrics, and traces across the entire organization from one place.
 
 It comes with no additional infrastructure cost and zero manual setup for new accounts.
 
@@ -22,11 +22,11 @@ CloudWatch offers [three ways to monitor across accounts](https://docs.aws.amazo
 
 | Option | How it works | Scope |
 |---|---|---|
-| **Cross-account observability (OAM)** | Shares metrics, logs and traces in place | One Region |
+| **Cross-account observability (OAM)** | Shares metrics and logs in place; copies traces (first copy free) | One Region |
 | Cross-account cross-Region console | Switches into source accounts through an IAM role | Metrics and traces, any Region |
 | Centralization rules | Copy logs and metrics to a central account; storage is charged per copy | Any Region |
 
-This post uses OAM: nothing is stored twice, traces are included, and AWS recommends it within a Region.
+This post uses OAM: logs and metrics are not stored twice, traces are included, and AWS recommends it within a Region.
 
 > **Part 1 of the [series](../README.md#blog-post-series).** Published as
 > [No Account Left Behind](https://bespinian.io/en/blog/no-account-left-behind/).
@@ -44,7 +44,8 @@ In this post, we will build a fully automated solution using:
 - AWS Organizations for Organization structure.
 - CloudWatch Observability Access Manager (OAM) for the cross-account data link.
 - CloudFormation StackSets (Managed via Terraform) to automatically deploy the link to every new account.
-- Sample Lambda workload that generates structured logs. This will allow us to verify the end-to-end flow and query data in the central account immediately after a new account is created.
+- Sample Lambda workload that writes a log line. This will allow us to verify the end-to-end flow and query data in the central account immediately after a new account is created.
+  The link already shares traces; the workloads start producing them in part 2 (OpenTelemetry).
 
 > We will implement this using **Delegated Administration**, ensuring we don't need to use the Management account for daily operations.
 
@@ -54,7 +55,7 @@ We will follow the journey of a fictional "Coffee Shop" application with multipl
 
 Our Goal: To centralize logs, traces, and metrics into a dedicated Observability Account automatically.
 
-![aws-architecture.jpg](aws-architecture.jpg)
+![AWS Architecture](aws-architecture.png)
 
 The application consists of two core microservices:
 - **Order Workload**: Handles customer orders
@@ -89,6 +90,24 @@ Once that is running, we will add the Staging accounts to demonstrate how the sy
 
 ### Prerequisites
 
+Get the code:
+```bash
+git clone https://github.com/bespinian/aws-terraform-observability-bootstrap.git
+cd aws-terraform-observability-bootstrap
+git checkout v1.0-oam-foundation  # or the tag for your blog post
+```
+
+All paths below are relative to the repository root.
+
+Tools on your machine:
+- Terraform >= 1.11 (OpenTofu works too)
+- AWS CLI v2
+- Python >= 3.6, which the Lambda module uses to package the function code
+
+Everything runs in `us-east-1`, and OAM works within one Region. To use another one, change `region` in the
+`terraform.tfvars` of `01-org-bootstrap` and `02-observability`, in the provider block of each workload root,
+and in every `backend_override.tf`.
+
 #### 1. AWS Organization Must Exist
 
 Before running this Terraform configuration, you must create an AWS Organization:
@@ -97,7 +116,7 @@ Follow the AWS documentation to create an organization:
 https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_org_create.html
 
 #### 2. Enable CloudFormation StackSets Access
-> Use management/root administrator account credentials
+> Use management account administrator credentials
 
 Activate trusted access between StackSets and Organizations, so the Delegated Administrator (Observability account) can deploy StackSets to member accounts.
 
@@ -112,7 +131,7 @@ You must create it manually once, under the Root OU.
 
 The Archive OU is used to move all workload accounts before destroying the organization structure.
 
-> Use management/root administrator account credentials
+> Use management account administrator credentials
 ```bash
 # Get your Root OU ID:
 aws organizations list-roots
@@ -152,7 +171,8 @@ So the first apply runs with local state, and the state moves into the bucket af
     ```bash
     cd 01-org-bootstrap
     cp terraform.tfvars.example terraform.tfvars
-    # update terraform.tfvars
+    # update terraform.tfvars: every account needs its own root email,
+    # and archive_ou_id is the OU ID from prerequisite 3
     terraform init
     terraform plan
     terraform apply
@@ -174,27 +194,29 @@ So the first apply runs with local state, and the state moves into the bucket af
 
     Terraform merges `backend_override.tf` into the configuration. The file is gitignored, so your account ID stays out of the repository.
 
-3. Terraform asks `Do you want to copy existing state to the new backend?` Type `yes`.
+    Terraform asks `Do you want to copy existing state to the new backend?` Type `yes`.
+
+3. Confirm with `terraform plan`: it reports `No changes`. The local `terraform.tfstate` and `terraform.tfstate.backup` are no longer used and can be deleted.
 
 > Result: Our state is now securely stored in S3 with locking enabled.
 
-### Overview of the AWS Organization Units
+### Overview of the AWS Organizational Units
 
 In the previous Terraform run, we established a clean, scalable hierarchy.
 
-Rather than having all accounts into the Root, we created a structure designed for security isolation and automated targeting.
+Rather than placing all accounts in the Root, we created a structure designed for security isolation and automated targeting.
 
 ![AWS Organization](aws-organization.png)
 
 ### Delegated Administration
 
-Delegated administration allows you to assign specific AWS Organization–wide responsibilities to a trusted member account instead of relying on the management (root) account.
+Delegated administration allows you to assign specific AWS Organization–wide responsibilities to a trusted member account instead of relying on the management account.
 
-This reduces risk and operational overhead by following the principle of the least privilege: only the delegated account receives the permissions needed for its function.
+This reduces risk and operational overhead by following the principle of least privilege: only the delegated account receives the permissions needed for its function.
 
 In this architecture, the `Observability` account is the delegated administrator for CloudFormation StackSets.
 
-It can manage StackSet deployments into `workload` accounts, while having no ability to deploy into other `shared-services` or `security` accounts.
+It can manage StackSet deployments into `workload` accounts, while having no ability to deploy into accounts outside the workloads OU.
 
 This ensures controlled, auditable automation without exposing high-risk privileges in the management account.
 
@@ -210,10 +232,12 @@ resource "aws_organizations_delegated_administrator" "stacksets" {
 Delegated administration empowers the Observability account to manage CloudFormation StackSets across the organization,
 but we must ensure this power is limited to the correct OU.
 
-A Service Control Policy (SCP) acts as an organizational guardrail that prevents StackSet execution roles from being used in sensitive `shared-services` or `security` accounts.
+A Service Control Policy (SCP) acts as an organizational guardrail that prevents StackSet execution roles from being used in accounts outside the workloads OU, such as `shared-services`.
 
 This SCP denies any CloudFormation actions performed by the service-managed StackSets execution role unless the target account is inside the Workloads OU.
-This ensures that delegated automation cannot accidentally modify shared services, identity, or security infrastructure.
+This ensures that delegated automation cannot accidentally modify shared services.
+
+> SCPs do not apply to the management account.
 
 ```hcl
   # Block Service-Managed StackSets (the automation role) from running outside the Workloads OU.
@@ -255,7 +279,7 @@ deploy OAM links to all workload accounts using CloudFormation StackSets.
   
 ### Initialize and Apply
 
-This configuration must be applied with credentials for the `observability account`, not the `management/root` account.
+This configuration must be applied with credentials for the `observability account`, not the `management` account.
  
 ```bash
 cd 02-observability
@@ -278,12 +302,38 @@ This will:
   - Deploys an `AWS::Oam::Link` resource in each workload account
 - Create StackSet instances targeting the Workloads OU with auto-deployment enabled
 
+```hcl
+resource "aws_cloudformation_stack_set" "oam_links" {
+  name             = "observability-oam-links"
+  permission_model = "SERVICE_MANAGED"
+  call_as          = "DELEGATED_ADMIN"
+
+  auto_deployment {
+    enabled                          = true
+    retain_stacks_on_account_removal = false
+  }
+  # ...
+}
+
+resource "aws_cloudformation_stack_set_instance" "workloads_ou" {
+  stack_set_name = aws_cloudformation_stack_set.oam_links.name
+  call_as        = "DELEGATED_ADMIN"
+
+  deployment_targets {
+    organizational_unit_ids = [var.workloads_ou_id]
+  }
+  # ...
+}
+```
+
+`auto_deployment` together with the OU target is what makes every account created under `workloads` receive the link.
+
 ### Verify Deployment
 After deployment, use the verification commands from the Terraform outputs:
 ```bash
 terraform output verification_commands
 ```
-- `list_attached_links` command should return `coffeeshop-order-dev` an `coffeeshop-barista-dev`
+- `list_attached_links` command should return `coffeeshop-order-dev` and `coffeeshop-barista-dev`
 - `list_sinks` command should return `central-observability-sink`
 
 ### Migrate Terraform state to S3
@@ -312,7 +362,7 @@ it is time to deploy the actual "Coffee Shop" Microservices.
 - coffeeshop-order-dev
     > Use coffeeshop-order-dev administrator account credentials
     ```bash
-    cd coffeeshop-order/dev
+    cd 03-workloads/coffeeshop-order/dev
     terraform init
     terraform plan
     terraform apply
@@ -321,7 +371,7 @@ it is time to deploy the actual "Coffee Shop" Microservices.
 - coffeeshop-barista-dev
     > Use coffeeshop-barista-dev administrator account credentials
     ```bash
-    cd coffeeshop-barista/dev
+    cd 03-workloads/coffeeshop-barista/dev
     terraform init
     terraform plan
     terraform apply
@@ -354,15 +404,45 @@ aws lambda invoke \
 
 After invoking the Lambda functions, logs will be available in the observability account.
 
+> A newly linked account's log groups can take several minutes to become readable there.
+
+In the console of the observability account, open CloudWatch > Logs > Log groups:
+
 ![observability-account-dev-log-groups](observability-account-dev-log-groups.png)
 
+Or check from the CLI:
+
+> Use observability account administrator credentials
+```bash
+aws logs describe-log-groups \
+    --include-linked-accounts \
+    --log-group-name-prefix /aws/lambda/coffeeshop \
+    --query 'logGroups[].logGroupArn'
+```
+It returns one log group ARN per workload account, each with that account's ID.
+
 ## Automatically Monitor new accounts within the workload OU
-### Add Staging Organization Unit and AWS Accounts
-Update `01-org-bootstrap/terraform.tfvars` 
+### Add Staging Organizational Unit and AWS Accounts
+Update `01-org-bootstrap/terraform.tfvars`.
 
-`environments = ["dev"]` -> `environments = ["dev", "staging"]`
+Add a `staging` line with its root email to each workload in `workload_accounts`:
 
-> Use management/root administrator account credentials
+```hcl
+workload_accounts = {
+  coffeeshop = {
+    order = {
+      dev     = "aws-coffeeshop-order-dev@example.com"
+      staging = "aws-coffeeshop-order-staging@example.com"
+    }
+    barista = {
+      dev     = "aws-coffeeshop-barista-dev@example.com"
+      staging = "aws-coffeeshop-barista-staging@example.com"
+    }
+  }
+}
+```
+
+> Use management account administrator credentials
 ```bash
 cd 01-org-bootstrap
 terraform init
@@ -370,7 +450,7 @@ terraform plan
 terraform apply
 ```
 
-This will create Staging OU and AWS Accounts as follows 
+This will create Staging OU and AWS Accounts as follows:
 ```
 AWS Organization (r-coffee)
 │
@@ -388,12 +468,23 @@ AWS Organization (r-coffee)
     └── observability (Delegated Admin) <-- The Central Monitoring Hub
 ```
 
+### Verify the new accounts were linked automatically
+
+Nothing was applied in `02-observability`. A few minutes after the accounts are created, the StackSet has deployed the link to each of them.
+
+> Use observability account administrator credentials
+```bash
+cd 02-observability
+terraform output verification_commands
+```
+- `list_attached_links` command should now also return `coffeeshop-order-staging` and `coffeeshop-barista-staging`
+
 ### Workload Staging Deployment
 
 - coffeeshop-order-staging
     > Use coffeeshop-order-staging administrator account credentials
     ```bash
-    cd coffeeshop-order/staging
+    cd 03-workloads/coffeeshop-order/staging
     terraform init
     terraform plan
     terraform apply
@@ -402,7 +493,7 @@ AWS Organization (r-coffee)
 - coffeeshop-barista-staging
     > Use coffeeshop-barista-staging administrator account credentials
     ```bash
-    cd coffeeshop-barista/staging
+    cd 03-workloads/coffeeshop-barista/staging
     terraform init
     terraform plan
     terraform apply
@@ -410,8 +501,6 @@ AWS Organization (r-coffee)
 
 #### Migrate Terraform state to S3
 See [Terraform: chicken/egg problem](#terraform-chickenegg-problem)
-
-#### Testing Lambda Functions
 
 Once deployed, you can invoke the Lambda functions to generate logs:
 
@@ -435,7 +524,9 @@ aws lambda invoke \
 
 ![observability-account-staging-log-groups](observability-account-staging-log-groups.png)
 
-# Cleanup
+The `describe-log-groups` command from [Verifying Logs in Observability Account](#verifying-logs-in-observability-account) now also returns the staging log groups.
+
+## Cleanup
 - Delete coffeeshop-order-dev Resources:
     > Use coffeeshop-order-dev administrator account credentials
     ```bash
@@ -453,7 +544,7 @@ aws lambda invoke \
   - `03-workloads/coffeeshop-barista/dev/`
   - `03-workloads/coffeeshop-barista/staging/`
 - Delete Observability Resources:
-    > Use observability administrator account credentials
+    > Use observability account administrator credentials
     ```bash
     cd 02-observability
     
@@ -465,12 +556,14 @@ aws lambda invoke \
     terraform destroy
     ```
 
-- Close AWS Accounts and Delete Organization Units:
-    > Use management/root administrator account credentials
+- Close AWS Accounts and Delete Organizational Units:
+    > Use management account administrator credentials
     
     > Quota: 250 account closures per 30 days (organizations under 1,250 accounts), three in progress at a time.
     >
     > A closed account counts against the account quota (default 10) until it is permanently closed, about 90 days later.
+    >
+    > The root email of a closed account cannot be reused for a new account.
     ```bash
     cd 01-org-bootstrap
   
@@ -481,15 +574,16 @@ aws lambda invoke \
     rm backend_override.tf
     terraform init -migrate-state
   
-    # run
+    # review what will be closed and deleted, then run
+    terraform plan -destroy
     terraform destroy
     ```
 
 
 ## Key Takeaways
 
-- **Delegated administration** lets you manage observability without root credentials
+- **Delegated administration** lets you manage observability without management account credentials
 - **Service-managed StackSets** eliminate IAM role boilerplate
 - **SCPs** provide guardrails to prevent misconfiguration
-- **OAM** centralizes logs and metrics with minimal performance overhead
+- **OAM** shares logs and metrics in place and copies traces to the monitoring account; the first trace copy is free
 - **Infrastructure as Code** makes this pattern repeatable and testable
