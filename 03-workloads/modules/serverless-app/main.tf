@@ -29,7 +29,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "default" {
 
 module "lambda_function" {
   source        = "terraform-aws-modules/lambda/aws"
-  version       = "v8.1.2"
+  version       = "8.1.2"
   publish       = true
   function_name = var.function_name
   handler       = "lambda.handler"
