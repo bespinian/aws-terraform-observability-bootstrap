@@ -85,6 +85,8 @@ cd aws-terraform-observability-bootstrap
 git checkout v1.0-oam-foundation  # or the tag for your blog post
 ```
 
+All paths below are relative to the repository root.
+
 Tools on your machine:
 - Terraform >= 1.11 (OpenTofu works too)
 - AWS CLI v2
@@ -398,7 +400,7 @@ In the console of the observability account, open CloudWatch > Logs > Log groups
 
 Or check from the CLI:
 
-> Use observability administrator account credentials
+> Use observability account administrator credentials
 ```bash
 aws logs describe-log-groups \
     --include-linked-accounts \
@@ -409,7 +411,7 @@ It returns one log group ARN per workload account, each with that account's ID.
 
 ## Automatically Monitor new accounts within the workload OU
 ### Add Staging Organizational Unit and AWS Accounts
-Update `01-org-bootstrap/terraform.tfvars` 
+Update `01-org-bootstrap/terraform.tfvars`.
 
 Add a `staging` line with its root email to each workload in `workload_accounts`:
 
@@ -436,7 +438,7 @@ terraform plan
 terraform apply
 ```
 
-This will create Staging OU and AWS Accounts as follows 
+This will create Staging OU and AWS Accounts as follows:
 ```
 AWS Organization (r-coffee)
 │
@@ -458,7 +460,7 @@ AWS Organization (r-coffee)
 
 Nothing was applied in `02-observability`. A few minutes after the accounts are created, the StackSet has deployed the link to each of them.
 
-> Use observability administrator account credentials
+> Use observability account administrator credentials
 ```bash
 cd 02-observability
 terraform output verification_commands
@@ -487,8 +489,6 @@ terraform output verification_commands
 
 #### Migrate Terraform state to S3
 See [Terraform: chicken/egg problem](#terraform-chickenegg-problem)
-
-#### Testing Lambda Functions
 
 Once deployed, you can invoke the Lambda functions to generate logs:
 
@@ -532,7 +532,7 @@ The `describe-log-groups` command from [Verifying Logs in Observability Account]
   - `03-workloads/coffeeshop-barista/dev/`
   - `03-workloads/coffeeshop-barista/staging/`
 - Delete Observability Resources:
-    > Use observability administrator account credentials
+    > Use observability account administrator credentials
     ```bash
     cd 02-observability
     
