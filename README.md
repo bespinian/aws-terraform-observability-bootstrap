@@ -41,6 +41,7 @@ This repository accompanies a series of blog posts on AWS observability. Each po
 To follow along with a specific blog post:
 ```bash
 git clone https://github.com/bespinian/aws-terraform-observability-bootstrap.git
+cd aws-terraform-observability-bootstrap
 git checkout v1.0-oam-foundation  # or the tag for your blog post
 ```
 
@@ -94,6 +95,11 @@ Once that is running, we will add the Staging accounts to demonstrate how the sy
 ## Bootstrap the AWS Organization
 
 ### Prerequisites
+
+Tools on your machine:
+- Terraform >= 1.11 (OpenTofu works too)
+- AWS CLI v2
+- Python >= 3.6, which the Lambda module uses to package the function code
 
 #### 1. AWS Organization Must Exist
 
@@ -158,7 +164,8 @@ So the first apply runs with local state, and the state moves into the bucket af
     ```bash
     cd 01-org-bootstrap
     cp terraform.tfvars.example terraform.tfvars
-    # update terraform.tfvars: every account needs its own root email
+    # update terraform.tfvars: every account needs its own root email,
+    # and archive_ou_id is the OU ID from prerequisite 3
     terraform init
     terraform plan
     terraform apply
@@ -259,7 +266,6 @@ deploy OAM links to all workload accounts using CloudFormation StackSets.
     ```bash
     cd 01-org-bootstrap
     terraform output workloads_ou_id
-    terraform output observability_account_id
     ```
   
 ### Initialize and Apply
@@ -321,7 +327,7 @@ it is time to deploy the actual "Coffee Shop" Microservices.
 - coffeeshop-order-dev
     > Use coffeeshop-order-dev administrator account credentials
     ```bash
-    cd coffeeshop-order/dev
+    cd 03-workloads/coffeeshop-order/dev
     terraform init
     terraform plan
     terraform apply
@@ -330,7 +336,7 @@ it is time to deploy the actual "Coffee Shop" Microservices.
 - coffeeshop-barista-dev
     > Use coffeeshop-barista-dev administrator account credentials
     ```bash
-    cd coffeeshop-barista/dev
+    cd 03-workloads/coffeeshop-barista/dev
     terraform init
     terraform plan
     terraform apply
@@ -419,7 +425,7 @@ AWS Organization (r-coffee)
 - coffeeshop-order-staging
     > Use coffeeshop-order-staging administrator account credentials
     ```bash
-    cd coffeeshop-order/staging
+    cd 03-workloads/coffeeshop-order/staging
     terraform init
     terraform plan
     terraform apply
@@ -428,7 +434,7 @@ AWS Organization (r-coffee)
 - coffeeshop-barista-staging
     > Use coffeeshop-barista-staging administrator account credentials
     ```bash
-    cd coffeeshop-barista/staging
+    cd 03-workloads/coffeeshop-barista/staging
     terraform init
     terraform plan
     terraform apply

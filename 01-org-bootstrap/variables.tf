@@ -61,6 +61,11 @@ variable "observability_email" {
 variable "archive_ou_id" {
   description = "ID of an existing 'archive' OU created outside of Terraform. If set and archive_accounts=true, accounts are moved there before destroy."
   type        = string
+
+  validation {
+    condition     = can(regex("^ou-[a-z0-9]{4,32}-[a-z0-9]{8,32}$", var.archive_ou_id))
+    error_message = "archive_ou_id must be the ID of your archive OU, for example ou-abcd-xyz12345."
+  }
 }
 
 variable "archive_accounts" {

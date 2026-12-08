@@ -40,10 +40,10 @@ workload_accounts = {
 observability_email = "aws-observability@example.com"
 
 # ======================================================================================================================
-# Archive OU – Optional Safe Teardown Mode
+# Archive OU – Safe Teardown Mode
 # ======================================================================================================================
-# To enable safe teardown without errors:
-#   1. Create an "archive" OU manually in AWS Organizations under the Root.
+# Required. Teardown fails without it:
+#   1. Create an "archive" OU manually in AWS Organizations under the Root (README prerequisite 3).
 #   2. Put its OU ID here (example: ou-abcd-xyz12345).
 #
 # When `archive_accounts = true`:
@@ -54,5 +54,5 @@ observability_email = "aws-observability@example.com"
 # When `archive_accounts = false` (default):
 #   - Accounts are placed normally inside workloads/<env> OUs.
 
-archive_ou_id     = ""        # e.g., "ou-abcd-archive123" (leave empty if not using archive mode)
-archive_accounts  = false     # Set to true BEFORE running destroy to move accounts into Archive OU
+archive_ou_id     = "ou-abcd-xyz12345" # Replace with the ID of your archive OU
+archive_accounts  = false              # Set to true BEFORE running destroy to move accounts into Archive OU
