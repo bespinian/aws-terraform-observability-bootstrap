@@ -3,8 +3,9 @@ terraform {
 
   required_providers {
     aws = {
-      source  = "hashicorp/aws"
-      version = ">= 6.28"
+      source = "hashicorp/aws"
+      # 6.46 added the Transaction Search resources
+      version = ">= 6.46"
     }
   }
 
