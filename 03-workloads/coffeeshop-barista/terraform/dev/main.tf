@@ -25,11 +25,6 @@ provider "aws" {
 
 # Get orders queue info from coffeeshop-order outputs
 # Run: cd ../../../coffeeshop-order/terraform/dev && terraform output
-variable "orders_queue_url" {
-  description = "URL of the orders SQS queue (from coffeeshop-order)"
-  type        = string
-}
-
 variable "orders_queue_arn" {
   description = "ARN of the orders SQS queue (from coffeeshop-order)"
   type        = string
@@ -39,7 +34,6 @@ module "barista" {
   source = "../"
 
   environment      = "dev"
-  orders_queue_url = var.orders_queue_url
   orders_queue_arn = var.orders_queue_arn
 }
 
@@ -49,9 +43,11 @@ output "tf_state_bucket_name" {
 }
 
 output "lambda_function_name" {
-  value = module.barista.lambda_function_name
+  description = "Name of the Lambda function"
+  value       = module.barista.lambda_function_name
 }
 
 output "test_commands" {
-  value = module.barista.test_commands
+  description = "Commands to test the deployment"
+  value       = module.barista.test_commands
 }

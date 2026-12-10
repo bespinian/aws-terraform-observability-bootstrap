@@ -41,7 +41,8 @@ output "tf_state_bucket_name" {
 }
 
 output "lambda_function_name" {
-  value = module.order.lambda_function_name
+  description = "Name of the Lambda function"
+  value       = module.order.lambda_function_name
 }
 
 # Queue outputs (for barista service)
@@ -56,5 +57,6 @@ output "orders_queue_arn" {
 }
 
 output "test_commands" {
-  value = module.order.test_commands
+  description = "Commands to test the deployment"
+  value       = module.order.test_commands
 }

@@ -54,6 +54,9 @@ def lambda_handler(event: dict[str, str], _context: "LambdaContext") -> dict[str
             span.set_attribute("order.id", order.id)
             span.set_attribute("order.type", order.type)
             span.set_attribute("order.size", order.size)
+            # X-Ray indexes only the attributes listed here, which makes the
+            # order ID a filter on the Traces page: annotation[order.id] = "..."
+            span.set_attribute("aws.xray.annotations", ["order.id"])
 
         orders_created_counter.add(
             1,

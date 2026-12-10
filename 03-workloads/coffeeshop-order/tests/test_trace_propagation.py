@@ -1,4 +1,4 @@
-"""The order Lambda carries its trace context onto the SQS message."""
+"""The order Lambda names its send span in the message's AWSTraceHeader."""
 
 import os
 from collections.abc import Iterator
@@ -45,7 +45,9 @@ def sqs_queue() -> Iterator[tuple[SQSClient, str]]:
 
 
 @mock_aws
-def test_message_carries_traceparent(sqs_queue: tuple[SQSClient, str]) -> None:
+def test_message_names_the_send_span_in_aws_trace_header(
+    sqs_queue: tuple[SQSClient, str],
+) -> None:
     # given
     sqs, queue_url = sqs_queue
     event = {"type": "latte", "size": "medium"}
@@ -53,21 +55,25 @@ def test_message_carries_traceparent(sqs_queue: tuple[SQSClient, str]) -> None:
     # when
     response = lambda_handler(event, cast(LambdaContext, None))
 
-    # then: the handler's own span was recorded ...
+    # then: the send has its own span under the handler's span ...
     assert response["statusCode"] == 200
     spans = {span.name: span for span in _exporter.get_finished_spans()}
     process_order = spans["process_order"]
+    send_order = spans["send_order_to_queue"]
+    assert send_order.parent is not None
+    assert send_order.parent.span_id == process_order.context.span_id
 
-    # ... and its trace id is what the message carries
+    # ... and the message names it in the X-Ray header. No instrumentation
+    # runs in the test, so the innermost span is ours, not the SQS call's.
     messages = sqs.receive_message(
-        QueueUrl=queue_url, MaxNumberOfMessages=1, MessageAttributeNames=["All"]
+        QueueUrl=queue_url,
+        MaxNumberOfMessages=1,
+        MessageSystemAttributeNames=["AWSTraceHeader"],
     )
-    attributes = messages["Messages"][0]["MessageAttributes"]
-    traceparent = attributes["traceparent"]["StringValue"]
-    version, trace_id, span_id, flags = traceparent.split("-")
+    header = messages["Messages"][0]["Attributes"]["AWSTraceHeader"]
+    fields = dict(field.split("=") for field in header.split(";"))
 
-    assert version == "00"
-    assert trace_id == format(process_order.context.trace_id, "032x")
-    assert span_id == format(process_order.context.span_id, "016x")
-    assert flags == "01"
-    assert attributes["traceparent"]["DataType"] == "String"
+    trace_id = format(send_order.context.trace_id, "032x")
+    assert fields["Root"] == f"1-{trace_id[:8]}-{trace_id[8:]}"
+    assert fields["Parent"] == format(send_order.context.span_id, "016x")
+    assert fields["Sampled"] == "1"

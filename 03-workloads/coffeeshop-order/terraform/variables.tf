@@ -26,12 +26,6 @@ variable "lambda_timeout" {
   default     = 30
 }
 
-variable "enable_xray_tracing" {
-  description = "Enable AWS X-Ray tracing"
-  type        = bool
-  default     = true
-}
-
 variable "sqs_visibility_timeout" {
   description = "SQS visibility timeout in seconds"
   type        = number

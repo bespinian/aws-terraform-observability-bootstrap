@@ -9,7 +9,6 @@ from opentelemetry import metrics, trace
 from coffeeshop_barista.actions import process_order_action
 from coffeeshop_barista.config import get_config
 from coffeeshop_barista.models import Order
-from coffeeshop_barista.telemetry import extract_context, invocation_links
 
 logger = logging.getLogger(__name__)
 tracer = trace.get_tracer(__name__)
@@ -55,28 +54,36 @@ def lambda_handler(event: dict[str, Any], _context: "LambdaContext") -> dict[str
         message_id = record["messageId"]
 
         try:
-            # Parse order from message body
-            message_body = record["body"]
-            order = Order.from_message_body(message_body)
-
-            logger.info(
-                f"Processing order {order.id} from message {message_id}",
-                extra={
-                    "order_id": order.id,
-                    "message_id": message_id,
-                },
-            )
-
-            # Continue the trace that coffeeshop-order started: the record
-            # carries its context as message attributes, so this span is a
-            # child of the producer's span rather than a new root.
+            # One span per message. A batch holds up to 10 messages, each from
+            # a different order, so the order ID goes on this span and not on
+            # the invocation. X-Ray links this invocation to the traces of the
+            # orders in the batch; nothing has to be extracted here.
             with tracer.start_as_current_span(
                 "process_message",
-                context=extract_context(record),
-                links=invocation_links(),
+                attributes={
+                    "message.id": message_id,
+                    "messaging.system": "aws_sqs",
+                    "messaging.operation": "process",
+                    "messaging.destination.name": record.get(
+                        "eventSourceARN", ""
+                    ).rsplit(":", 1)[-1],
+                },
             ) as span:
-                span.set_attribute("message.id", message_id)
+                # Parsed inside the span, so a message that cannot be read
+                # shows up in the trace as a failed span
+                order = Order.from_message_body(record["body"])
+
                 span.set_attribute("order.id", order.id)
+                # X-Ray indexes only the attributes listed here
+                span.set_attribute("aws.xray.annotations", ["order.id"])
+
+                logger.info(
+                    f"Processing order {order.id} from message {message_id}",
+                    extra={
+                        "order_id": order.id,
+                        "message_id": message_id,
+                    },
+                )
 
                 process_order_action(order)
 

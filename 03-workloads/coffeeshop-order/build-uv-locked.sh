@@ -12,8 +12,10 @@ uv lock
 echo "Exporting dependencies..."
 uv export --no-dev --no-hashes --no-editable -o requirements.txt
 
-# Create build directory
+# Start from an empty build directory: files left over from an earlier build
+# would otherwise end up in the package
 echo "Creating build directory..."
+rm -rf build/ lambda-deployment.zip
 mkdir -p build/
 
 # Install to build directory with Lambda-compatible wheels

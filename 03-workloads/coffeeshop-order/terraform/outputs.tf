@@ -13,11 +13,6 @@ output "lambda_function_arn" {
   value       = module.lambda.lambda_function_arn
 }
 
-output "lambda_function_url" {
-  description = "Lambda function invoke ARN (for API Gateway integration)"
-  value       = module.lambda.lambda_function_invoke_arn
-}
-
 output "cloudwatch_log_group" {
   description = "CloudWatch log group name"
   value       = module.lambda.lambda_cloudwatch_log_group_name
@@ -46,6 +41,7 @@ output "test_commands" {
       aws lambda invoke \
         --function-name ${module.lambda.lambda_function_name} \
         --payload '{"type": "latte", "size": "medium"}' \
+        --cli-binary-format raw-in-base64-out \
         /dev/stdout
     EOT
 

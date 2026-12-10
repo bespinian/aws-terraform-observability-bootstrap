@@ -18,7 +18,7 @@ locals {
   dlq_name      = "${var.service_name}-queue-dlq-${var.environment}"
 
   # ADOT Lambda layer for OpenTelemetry (Python, x86_64)
-  # https://aws-otel.github.io/docs/getting-started/lambda/lambda-python
+  # https://aws-otel.github.io/docs/getting-started/lambda
   adot_layer_arn = "arn:aws:lambda:${data.aws_region.current.region}:615299751070:layer:AWSOpenTelemetryDistroPython:33"
 }
 
@@ -143,24 +143,23 @@ module "lambda" {
     # Trace every invocation
     OTEL_TRACES_SAMPLER = "always_on"
 
-    # Custom metrics: OTLP to the CloudWatch metrics endpoint, and EMF to the
-    # function's log group (classic CloudWatch metrics in this namespace)
-    OTEL_METRICS_EXPORTER               = "otlp,awsemf"
-    OTEL_EXPORTER_OTLP_METRICS_ENDPOINT = "https://monitoring.${data.aws_region.current.region}.amazonaws.com/v1/metrics"
-    OTEL_EXPORTER_OTLP_LOGS_HEADERS     = "x-aws-metric-namespace=${local.function_name}"
+    # Custom metrics as EMF log events in the function's log group, which
+    # CloudWatch turns into metrics in a namespace named after the function
+    OTEL_METRICS_EXPORTER           = "awsemf"
+    OTEL_EXPORTER_OTLP_LOGS_HEADERS = "x-aws-metric-namespace=${local.function_name}"
 
     # Application logs as JSON records that carry traceId and spanId
     OTEL_LOGS_EXPORTER                               = "console"
     OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED = "true"
   }
 
-  tracing_mode = var.enable_xray_tracing ? "Active" : null
+  tracing_mode = "Active"
 
   cloudwatch_logs_retention_in_days = 14
   logging_log_format                = "JSON"
   logging_application_log_level     = "INFO"
 
-  attach_tracing_policy = var.enable_xray_tracing
+  attach_tracing_policy = true
 
   attach_policy = true
   policy        = "arn:aws:iam::aws:policy/CloudWatchLambdaApplicationSignalsExecutionRolePolicy"
@@ -171,33 +170,8 @@ module "lambda" {
       effect = "Allow"
       actions = [
         "sqs:SendMessage",
-        "sqs:GetQueueAttributes",
       ]
       resources = [aws_sqs_queue.orders.arn]
-    }
-    xray = {
-      effect = "Allow"
-      actions = [
-        "xray:PutTraceSegments",
-        "xray:PutTelemetryRecords",
-      ]
-      resources = ["*"]
-    }
-    cloudwatch_logs = {
-      effect = "Allow"
-      actions = [
-        "logs:CreateLogGroup",
-        "logs:CreateLogStream",
-        "logs:PutLogEvents",
-      ]
-      resources = ["*"]
-    }
-    cloudwatch_metrics = {
-      effect = "Allow"
-      actions = [
-        "cloudwatch:PutMetricData",
-      ]
-      resources = ["*"]
     }
   }
 }

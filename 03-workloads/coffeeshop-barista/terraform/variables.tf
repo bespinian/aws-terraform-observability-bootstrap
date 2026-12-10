@@ -26,18 +26,7 @@ variable "lambda_timeout" {
   default     = 30
 }
 
-variable "enable_xray_tracing" {
-  description = "Enable AWS X-Ray tracing"
-  type        = bool
-  default     = true
-}
-
 # Orders queue from coffeeshop-order service
-variable "orders_queue_url" {
-  description = "URL of the orders SQS queue (from coffeeshop-order)"
-  type        = string
-}
-
 variable "orders_queue_arn" {
   description = "ARN of the orders SQS queue (from coffeeshop-order)"
   type        = string

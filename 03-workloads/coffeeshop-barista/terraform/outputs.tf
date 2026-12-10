@@ -21,16 +21,11 @@ output "cloudwatch_log_group" {
 output "test_commands" {
   description = "Commands to test the deployment"
   value = {
-    send_test_message = <<-EOT
-      aws sqs send-message \
-        --queue-url ${var.orders_queue_url} \
-        --message-body '{"id": "order-001", "type": "latte", "size": "medium"}'
-    EOT
-
     invoke_lambda = <<-EOT
       aws lambda invoke \
         --function-name ${module.lambda.lambda_function_name} \
         --payload '{"Records": [{"messageId": "test-1", "body": "{\"id\": \"order-001\", \"type\": \"latte\", \"size\": \"medium\"}"}]}' \
+        --cli-binary-format raw-in-base64-out \
         /dev/stdout
     EOT
 

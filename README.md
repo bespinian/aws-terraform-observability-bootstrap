@@ -13,7 +13,7 @@ Each post builds on the previous one and has its own guide and Git tag.
 | # | Guide                                                                                           | Blog Post                                                            | Tag                   | Description                                                  |
 |---|-------------------------------------------------------------------------------------------------|----------------------------------------------------------------------|-----------------------|--------------------------------------------------------------|
 | 1 | [No Account Left Behind](docs/01-no-account-left-behind.md)                                     | [bespinian.io](https://bespinian.io/en/blog/no-account-left-behind/) | `v1.0-oam-foundation` | Cross-account observability with CloudWatch OAM              |
-| 2 | [Instrumenting AWS Workloads the OTel Way](docs/02-instrumenting-aws-workloads-the-otel-way.md) | coming soon                                                          | `v2.0-otel`           | OpenTelemetry traces and metrics, trace propagation over SQS |
+| 2 | [Instrumenting AWS Workloads the OTel Way](docs/02-instrumenting-aws-workloads-the-otel-way.md) | coming soon                                                          | `v2.0-otel`           | OpenTelemetry traces, metrics and logs; one order followed across SQS |
 | 3 | Hybrid Cloud Observability: On-Prem Meets AWS                                                   | coming soon                                                          | `v3.0-hybrid`         | On-premises to AWS monitoring                                |
 
 A tag is the repository as its post describes it. `main` holds the latest part.
