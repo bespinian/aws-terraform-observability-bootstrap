@@ -7,6 +7,10 @@ tf := `command -v terraform >/dev/null 2>&1 && echo terraform || echo tofu`
 @_:
     just --list
 
+# Fail early when a value from .env is missing
+_require name:
+    @v={{ name }}; [ -n "${!v:-}" ] || { echo "$v is not set. Copy .env.example to .env and fill it in." >&2; exit 1; }
+
 # Format and fix lint issues
 [group('qa')]
 fmt:
@@ -28,9 +32,9 @@ _cov *args:
     just _cov report
     just _cov html
 
-# Run all checks (lint + test)
+# Run all code checks (lint + test)
 [group('qa')]
-check-all: lint test
+check: lint test
 
 # Run tests
 [group('qa')]
@@ -91,12 +95,12 @@ build:
 
 # Initialize Terraform for an environment
 [group('deploy')]
-tf-init environment="dev":
+init environment="dev":
     @cd terraform/{{ environment }} && {{ tf }} init -input=false
 
-# Static checks: format, validate, tflint, trivy
+# Terraform static checks: format, validate, tflint, trivy
 [group('deploy')]
-tf-check environment="dev": (tf-init environment)
+check-infra environment="dev": (init environment)
     {{ tf }} fmt -check -recursive terraform
     cd terraform/{{ environment }} && {{ tf }} validate
     tflint --chdir terraform --recursive
@@ -104,7 +108,7 @@ tf-check environment="dev": (tf-init environment)
 
 # Run the static checks, then write the plan to terraform/<environment>/tfplan
 [group('deploy')]
-plan environment="dev": (tf-check environment)
+plan environment="dev": (_require "TF_VAR_orders_queue_arn") (check-infra environment)
     cd terraform/{{ environment }} && {{ tf }} plan -input=false -out tfplan
 
 # Build, check, plan, then apply that plan
@@ -114,12 +118,12 @@ deploy environment="dev": build (plan environment)
 
 # Destroy all Terraform resources of an environment
 [group('deploy')]
-tf-destroy environment="dev":
+destroy environment="dev": (_require "TF_VAR_orders_queue_arn")
     @cd terraform/{{ environment }} && {{ tf }} destroy
 
-# Get Lambda function info
-[group('deploy')]
-info-lambda environment="dev":
+# Show the deployed function's configuration
+[group('ops')]
+info environment="dev":
     #!/usr/bin/env bash
     set -euo pipefail
     FUNCTION_NAME="coffeeshop-barista-{{ environment }}"
@@ -133,10 +137,7 @@ info-lambda environment="dev":
         State: .Configuration.State
     }'
 
-# Tail Lambda CloudWatch logs
-[group('deploy')]
-logs-lambda environment="dev":
-    @FUNCTION_NAME="coffeeshop-barista-{{ environment }}" && \
-    LOG_GROUP="/aws/lambda/$FUNCTION_NAME" && \
-    echo "Tailing logs for: $LOG_GROUP" && \
-    aws logs tail "$LOG_GROUP" --follow --format short
+# Tail the function's CloudWatch logs
+[group('ops')]
+logs environment="dev":
+    @aws logs tail "/aws/lambda/coffeeshop-barista-{{ environment }}" --follow --format short

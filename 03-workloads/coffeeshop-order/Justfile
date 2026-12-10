@@ -7,6 +7,10 @@ tf := `command -v terraform >/dev/null 2>&1 && echo terraform || echo tofu`
 @_:
     just --list
 
+# Fail early when a value from .env is missing
+_require name:
+    @v={{ name }}; [ -n "${!v:-}" ] || { echo "$v is not set. Copy .env.example to .env and fill it in." >&2; exit 1; }
+
 # Format and fix lint issues
 [group('qa')]
 fmt:
@@ -28,9 +32,9 @@ _cov *args:
     just _cov report
     just _cov html
 
-# Run all checks (lint + test)
+# Run all code checks (lint + test)
 [group('qa')]
-check-all: lint test
+check: lint test
 
 # Run tests
 [group('qa')]
@@ -49,9 +53,9 @@ lint:
     @echo "Running mypy..."
     @uv run mypy .
 
-# Run Lambda function locally
+# Run the handler on this machine; the order goes to the deployed queue
 [group('run')]
-run-local:
+run-local: (_require "ORDER_QUEUE_URL")
     @uv run coffeeshop-order
 
 # Install dependencies with uv
@@ -91,12 +95,12 @@ build:
 
 # Initialize Terraform for an environment
 [group('deploy')]
-tf-init environment="dev":
+init environment="dev":
     @cd terraform/{{ environment }} && {{ tf }} init -input=false
 
-# Static checks: format, validate, tflint, trivy
+# Terraform static checks: format, validate, tflint, trivy
 [group('deploy')]
-tf-check environment="dev": (tf-init environment)
+check-infra environment="dev": (init environment)
     {{ tf }} fmt -check -recursive terraform
     cd terraform/{{ environment }} && {{ tf }} validate
     tflint --chdir terraform --recursive
@@ -104,7 +108,7 @@ tf-check environment="dev": (tf-init environment)
 
 # Run the static checks, then write the plan to terraform/<environment>/tfplan
 [group('deploy')]
-plan environment="dev": (tf-check environment)
+plan environment="dev": (_require "TF_VAR_barista_account_id") (check-infra environment)
     cd terraform/{{ environment }} && {{ tf }} plan -input=false -out tfplan
 
 # Build, check, plan, then apply that plan
@@ -114,27 +118,24 @@ deploy environment="dev": build (plan environment)
 
 # Destroy all Terraform resources of an environment
 [group('deploy')]
-tf-destroy environment="dev":
+destroy environment="dev": (_require "TF_VAR_barista_account_id")
     @cd terraform/{{ environment }} && {{ tf }} destroy
 
-# Invoke the deployed Lambda function with test payload
-[group('deploy')]
-invoke-lambda environment="dev":
+# Place one test order through the deployed function
+[group('ops')]
+invoke environment="dev":
     #!/usr/bin/env bash
     set -euo pipefail
-    FUNCTION_NAME="coffeeshop-order-{{ environment }}"
-    echo "Invoking Lambda function: $FUNCTION_NAME"
-
-    # Create test payload
-    PAYLOAD='{"type": "latte", "size": "medium"}'
-
-    # Invoke Lambda and save response
+    response="$(mktemp)"
+    trap 'rm -f "$response"' EXIT
     aws lambda invoke \
-        --function-name "$FUNCTION_NAME" \
-        --payload "$PAYLOAD" \
+        --function-name "coffeeshop-order-{{ environment }}" \
+        --payload '{"type": "latte", "size": "medium"}' \
         --cli-binary-format raw-in-base64-out \
-        /tmp/lambda-response.json
+        "$response" >/dev/null
+    jq . "$response"
 
-    echo -e "\nResponse:"
-    cat /tmp/lambda-response.json | jq .
-    rm /tmp/lambda-response.json
+# Tail the function's CloudWatch logs
+[group('ops')]
+logs environment="dev":
+    @aws logs tail "/aws/lambda/coffeeshop-order-{{ environment }}" --follow --format short
