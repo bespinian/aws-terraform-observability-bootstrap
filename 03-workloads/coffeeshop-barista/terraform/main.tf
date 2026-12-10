@@ -63,7 +63,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
 
 module "lambda" {
   source  = "terraform-aws-modules/lambda/aws"
-  version = "~> 7.0"
+  version = "8.13.4"
 
   function_name = local.function_name
   handler       = "coffeeshop_barista.handler.lambda_handler"

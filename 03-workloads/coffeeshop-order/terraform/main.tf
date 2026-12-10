@@ -119,7 +119,7 @@ resource "aws_sqs_queue_policy" "orders_consumers" {
 
 module "lambda" {
   source  = "terraform-aws-modules/lambda/aws"
-  version = "~> 7.0"
+  version = "8.13.4"
 
   function_name = local.function_name
   handler       = "coffeeshop_order.handler.lambda_handler"
