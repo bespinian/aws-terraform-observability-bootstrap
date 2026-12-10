@@ -12,7 +12,7 @@ Adopting a multi-account strategy (like the AWS Landing Zone pattern) offers gre
 
 ## Solution
 
-![central-monitoring](central-monitoring.png)
+![central-monitoring](01-images/central-monitoring.png)
 
 The result is a unified "Single Pane of Glass" experience that allows us to view logs, metrics, and traces across the entire organization from one place.
 
@@ -55,7 +55,7 @@ We will follow the journey of a fictional "Coffee Shop" application with multipl
 
 Our Goal: To centralize logs, traces, and metrics into a dedicated Observability Account automatically.
 
-![AWS Architecture](aws-architecture.png)
+![AWS Architecture](01-images/aws-architecture.png)
 
 The application consists of two core microservices:
 - **Order Workload**: Handles customer orders
@@ -206,7 +206,7 @@ In the previous Terraform run, we established a clean, scalable hierarchy.
 
 Rather than placing all accounts in the Root, we created a structure designed for security isolation and automated targeting.
 
-![AWS Organization](aws-organization.png)
+![AWS Organization](01-images/aws-organization.png)
 
 ### Delegated Administration
 
@@ -408,7 +408,7 @@ After invoking the Lambda functions, logs will be available in the observability
 
 In the console of the observability account, open CloudWatch > Logs > Log groups:
 
-![observability-account-dev-log-groups](observability-account-dev-log-groups.png)
+![observability-account-dev-log-groups](01-images/observability-account-dev-log-groups.png)
 
 Or check from the CLI:
 
@@ -522,7 +522,7 @@ aws lambda invoke \
 
 ### Verify Dev and Staging Logs in Central Observability Account
 
-![observability-account-staging-log-groups](observability-account-staging-log-groups.png)
+![observability-account-staging-log-groups](01-images/observability-account-staging-log-groups.png)
 
 The `describe-log-groups` command from [Verifying Logs in Observability Account](#verifying-logs-in-observability-account) now also returns the staging log groups.
 

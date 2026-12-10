@@ -4,7 +4,7 @@ Centralized logs, metrics, and traces for a multi-account AWS Organization.
 
 The example is a "Coffee Shop": two microservices (`order`, `barista`), one AWS account each, reporting into a dedicated Observability account.
 
-![central-monitoring](docs/central-monitoring.png)
+![central-monitoring](docs/01-images/central-monitoring.png)
 
 ## Blog Post Series
 

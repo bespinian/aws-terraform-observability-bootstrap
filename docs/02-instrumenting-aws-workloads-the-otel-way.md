@@ -24,7 +24,7 @@ Two Lambda functions in two accounts, connected only by a queue:
 
 ## Solution
 
-![Architecture](part-2/architecture.png)
+![Architecture](02-images/architecture.png)
 
 We add the AWS Lambda Layer for OpenTelemetry to both functions and write the
 business spans and metrics against the OpenTelemetry API. Each service records
@@ -474,7 +474,7 @@ can take up to 10 minutes to become searchable.
 Open CloudWatch > Application Signals > Trace Map. The default time range is the
 last 5 minutes.
 
-![Trace map: order, SQS, barista](part-2/trace-map-single-order.jpg)
+![Trace map: order, SQS, barista](02-images/trace-map-single-order.png)
 
 Follow the top row to the right, then the dashed edge back to the bottom row:
 
@@ -494,7 +494,7 @@ Select the dashed edge. The panel names it a _Linked edge_ from SQS to
 waited in the queue. With a single order there is one value, so the chart is a
 flat line; it becomes a distribution as orders come in.
 
-![Received event age](part-2/trace-map-received-event-age.jpg)
+![Received event age](02-images/trace-map-received-event-age.png)
 
 ### Find the order by its ID
 
@@ -504,7 +504,7 @@ Open CloudWatch > Application Signals > Traces and run:
 annotation[order.id] = "<order_id>"
 ```
 
-![Traces filtered by order ID](part-2/traces-filter-by-order-id.jpg)
+![Traces filtered by order ID](02-images/traces-filter-by-order-id.png)
 
 Two traces come back: the order's, and the barista invocation that processed it.
 Both carry the order ID, because both services set the annotation.
@@ -514,14 +514,14 @@ Both carry the order ID, because both services set the annotation.
 Open the trace of `coffeeshop-order-dev`. The header says _This trace is part of
 a linked set of traces_.
 
-![Trace details: order trace and linked barista trace](part-2/trace-details-order.jpg)
+![Trace details: order trace and linked barista trace](02-images/trace-details-order.png)
 
 Each box is one trace. The left box is the order, ending at SQS. The right box
 is the barista's invocation, joined by the dashed edge.
 
 Below the map, the timeline lists the spans of both traces:
 
-![Span timeline across both services](part-2/trace-timeline-order.jpg)
+![Span timeline across both services](02-images/trace-timeline-order.png)
 
 - In the order's trace: `process_order` → `send_order_to_queue` → the SQS call.
 - In the linked trace: `process_message` → `process_order_action`.
@@ -552,7 +552,7 @@ one barista invocation handled three orders. Yours will differ.
 On the Traces page, find a `coffeeshop-barista-dev` trace that handled more than
 one order and open it:
 
-![A barista invocation linked to three orders](part-2/trace-details-batch.jpg)
+![A barista invocation linked to three orders](02-images/trace-details-batch.png)
 
 - **Stacked box:** the orders of the batch share one box, labelled _Linked
   traces. 3 traces_. The picture stays one line however large the batch.
@@ -581,7 +581,7 @@ fields @timestamp, traceId, name, attributes.order.type, attributes.order.size
 > here. It lists the selected log groups as `SOURCE` lines above the query; the
 > query itself is the same.
 
-![Transaction Search by order ID](part-2/transaction-search-order-id.jpg)
+![Transaction Search by order ID](02-images/transaction-search-order-id.png)
 
 Three spans carry the order ID: `process_order` in the order service, and
 `process_message` and `process_order_action` in the barista.
@@ -596,7 +596,7 @@ Any attribute works the same way, for example all large lattes:
 Open CloudWatch > Metrics > All metrics. Each function has a custom namespace
 named after it: `coffeeshop-order-dev` and `coffeeshop-barista-dev`.
 
-![orders.created by coffee type](part-2/metrics-orders-created.jpg)
+![orders.created by coffee type](02-images/metrics-orders-created.png)
 
 `order.type` and `order.size` are dimensions, next to `service`, so there is one
 series per combination, and a spike can be traced to a kind of order. The
@@ -616,7 +616,7 @@ fields @timestamp, @log, traceId, body
 | sort @timestamp asc
 ```
 
-![Log lines of one order from both accounts](part-2/logs-by-order-id.jpg)
+![Log lines of one order from both accounts](02-images/logs-by-order-id.png)
 
 Each line appears twice. One is Lambda's own JSON record; it has its text in a
 `message` field, so the `traceId` and `body` columns stay empty for it. The
