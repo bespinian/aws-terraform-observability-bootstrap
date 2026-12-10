@@ -24,7 +24,7 @@ CloudWatch offers [three ways to monitor across accounts](https://docs.aws.amazo
 |---|---|---|
 | **Cross-account observability (OAM)** | Shares metrics and logs in place; copies traces (first copy free) | One Region |
 | Cross-account cross-Region console | Switches into source accounts through an IAM role | Metrics and traces, any Region |
-| Centralization rules | Copy logs and metrics to a central account; storage is charged per copy | Any Region |
+| Centralization rules | Copy logs and metrics to a central account; first copy free, backup copy paid | Any Region |
 
 This post uses OAM: logs and metrics are not stored twice, traces are included, and AWS recommends it within a Region.
 
@@ -458,11 +458,9 @@ AWS Organization (r-coffee)
 │   ├── dev OU
 │   │   ├── coffeeshop-order-dev
 │   │   └── coffeeshop-barista-dev
-│   ├── staging OU
-│   │   ├── coffeeshop-order-staging
-│   │   └── coffeeshop-barista-staging
-│   └── prod OU
-│       └── ...
+│   └── staging OU
+│       ├── coffeeshop-order-staging
+│       └── coffeeshop-barista-staging
 │
 └── shared-services OU
     └── observability (Delegated Admin) <-- The Central Monitoring Hub
